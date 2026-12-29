@@ -4,7 +4,11 @@ Mobilna gra towarzyska, która działa na iPhonie i Androidzie pod adresem:
 
 **https://sobierajskimat-hash.github.io/Gra-na-P/**
 
-341 haseł, poziomy trudności, podpowiedzi, minutnik, tablica wyników dla maksymalnie 6 graczy. Lokalna punktacja zapisuje się w przeglądarce. Gra działa bez własnego serwera.
+881 haseł, poziomy trudności, podpowiedzi, minutnik, lokalna tablica wyników dla maksymalnie 20 graczy i automatyczna punktacja. Lokalna punktacja zapisuje się w przeglądarce. Gra działa bez własnego serwera.
+
+## Rozgrywka lokalna
+
+Dodaj co najmniej 2 graczy w tablicy wyników i wybierz, kto rozpoczyna opisywanie. Domyślna punktacja: +1 dla opisującego i +1 dla osoby, która odgadła hasło. Można także wybrać punkt tylko dla zgadującego albo tylko dla opisującego. Po wybraniu „Odgadnięte” wskaż zgadującego (nie jest to potrzebne w trybie punktacji tylko dla opisującego). Pominięcie nie daje punktów. Po zakończeniu rundy kolej przechodzi na następną osobę. Punkty pozostają zapisane na danym urządzeniu.
 
 ## Pokój online – co już przygotowano
 
