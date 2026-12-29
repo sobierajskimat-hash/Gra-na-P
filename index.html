@@ -151,6 +151,10 @@ button{font:inherit;cursor:pointer;} button:focus-visible{outline:3px solid #c8f
 .guess-info{margin:0 0 15px;color:#c4cce1;font-size:14px;line-height:1.45}
 .score-feedback{font-size:12px;font-weight:850;text-align:center;min-height:15px;margin-top:6px;overflow-wrap:anywhere}
 @media(max-height:650px){.turn-label{margin-top:4px}.turn-actions button{min-height:43px}.turn-change{min-height:29px}.score-feedback{margin-top:2px}.game-stats{margin-top:5px}}
+
+.session-info{margin:11px 0 0;color:#bdc7df;font-size:13px;line-height:1.45;text-align:center}
+.session-new{width:100%;margin-top:10px;padding:12px;border:1px solid #485675;background:transparent;color:#e3e9fa;border-radius:13px;font-size:14px;font-weight:800}
+.play:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
 </style>
 </head>
 <body>
@@ -194,7 +198,9 @@ button{font:inherit;cursor:pointer;} button:focus-visible{outline:3px solid #c8f
     <select id="firstDescriber" class="turn-select"></select>
     <p id="scoringHelp">Za poprawne hasło +1 dla opisującego i +1 dla zgadującego. Po rundzie kolej na następną osobę.</p>
   </div>
-  <button id="startButton" class="play" type="button"><span>ROZPOCZNIJ GRĘ</span><span class="arrow" aria-hidden="true">→</span></button>
+  <button id="startButton" class="play" type="button"><span id="startLabel">ROZPOCZNIJ GRĘ</span><span class="arrow" aria-hidden="true">→</span></button>
+  <p id="sessionInfo" class="session-info" role="status">Bez powtórek w całej rozgrywce.</p>
+  <button id="newSessionHome" class="session-new" type="button" hidden>Nowa rozgrywka — odśwież pulę haseł</button>
   <button id="scoresHome" class="score-home" type="button"><span>🏆 Tablica wyników<small id="scoreSummary">Do 20 graczy lokalnie · punktacja</small></span><i aria-hidden="true">→</i></button>
   <div class="share-area">
     <button type="button" id="shareButton" class="share-action primary">↗ Udostępnij grę</button>
@@ -243,7 +249,8 @@ button{font:inherit;cursor:pointer;} button:focus-visible{outline:3px solid #c8f
     <p id="endDesc">Ile udało się opisać?</p>
     <div class="big-number" id="endNumber">0</div>
     <div class="small-desc" id="endNumberLabel">haseł wyświetlonych podczas rundy</div>
-    <button id="againButton" class="play" type="button"><span>ZAGRAJ PONOWNIE</span><span class="arrow" aria-hidden="true">→</span></button>
+    <button id="againButton" class="play" type="button"><span>NASTĘPNA RUNDA</span><span class="arrow" aria-hidden="true">→</span></button>
+    <button id="newSessionEnd" class="session-new" type="button">Nowa rozgrywka — odśwież pulę haseł</button>
     <button id="scoresEnd" class="secondary" type="button">🏆 Tablica wyników</button>
     <button id="settingsButton" class="secondary" type="button">Zmień ustawienia</button>
   </div>
@@ -272,7 +279,7 @@ const STARTER_WORDS = new Set(["Kot","Pies","Koń","Krowa","Świnia","Owca","Kur
 const $ = id => document.getElementById(id);
 
 const SCORE_KEY='powiedz-na-p-players-v1', MAX_LOCAL_PLAYERS=20, MAX_ONLINE_PLAYERS=6;
-let scoringRule='both', describerId=null, roundCorrect=0, roundPassed=0, guessPaused=false, autoRound=false, previousDifficulty=null;
+let scoringRule='both', describerId=null, roundCorrect=0, roundPassed=0, guessPaused=false, autoRound=false;
 function playerLimit(){return onlineMode?MAX_ONLINE_PLAYERS:MAX_LOCAL_PLAYERS;}
 let onlineMode=false;
 let players=readPlayers(), scoreOpener=null, scorePaused=false, scoresCanSave=true;
@@ -385,6 +392,46 @@ window.PScoreBridge={
 
 const screens = ['home','game','end'];
 let difficulty = 'starter', duration = 0, deck = [], index = -1;
+const SESSION_KEY='powiedz-na-p-session-v1';
+const wordKey=word=>String(word).normalize('NFC').trim().toLocaleLowerCase('pl');
+const knownWordKeys=new Set(WORDS.map(item=>wordKey(item.word)));
+let usedWords=new Set(), sessionCanSave=true;
+function restoreSession(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');
+  if(!saved||!Array.isArray(saved.used))return;
+  usedWords=new Set(saved.used.filter(key=>typeof key==='string'&&knownWordKeys.has(key)));
+  if(['starter','easy','all'].includes(saved.difficulty))difficulty=saved.difficulty;
+  if([0,60,90].includes(saved.duration))duration=saved.duration;
+  if(typeof saved.describer==='string'&&players.some(p=>p.id===saved.describer))describerId=saved.describer;
+ }catch(e){sessionCanSave=false;}
+}
+function saveSession(){
+ try{
+  localStorage.setItem(SESSION_KEY,JSON.stringify({used:[...usedWords],difficulty,duration,describer:describerId}));
+  sessionCanSave=true;
+ }catch(e){sessionCanSave=false;}
+}
+function unusedPool(){return getPool().filter(item=>!usedWords.has(wordKey(item.word)));}
+function updateSessionUI(){
+ const pool=getPool(),remaining=unusedPool().length;
+ $('countCaption').textContent=remaining+' / '+pool.length+' dostępnych';
+ $('sessionInfo').textContent=usedWords.size?
+  'W tej rozgrywce: '+usedWords.size+' / '+WORDS.length+' pokazanych · '+remaining+' dostępnych na wybranym poziomie':
+  'Bez powtórek w całej rozgrywce — również między rundami.';
+ if(!sessionCanSave)$('sessionInfo').textContent+=' Zapis historii na urządzeniu jest niedostępny.';
+ $('startLabel').textContent=remaining?(usedWords.size?'KONTYNUUJ GRĘ':'ROZPOCZNIJ GRĘ'):'BRAK NOWYCH HASEŁ';
+ $('startButton').disabled=remaining===0;
+ $('againButton').hidden=remaining===0;
+ $('newSessionHome').hidden=usedWords.size===0;
+}
+function resetSession(){
+ if(usedWords.size&&!confirm('Rozpocząć nową rozgrywkę i przywrócić wszystkie hasła? Dotychczasowa punktacja pozostanie bez zmian.'))return;
+ stopTimer();closeGuess(false);usedWords.clear();deck=[];index=-1;saveSession();updateSessionUI();exitToHome();
+}
+$('newSessionHome').addEventListener('click',resetSession);
+$('newSessionEnd').addEventListener('click',resetSession);
+
 let ticker = null, deadline = null, secondsLeft = 0, visibleStart = null;
 let hintVisible = false, roundStartIndex=-1;
 function refreshTurnSettings(){
@@ -418,7 +465,7 @@ function updateRuleText(){
  choose('scoringPills','rule',scoringRule);
  $('scoringHelp').textContent=scoringRule==='both'?'Za poprawne hasło +1 dla opisującego i +1 dla zgadującego. Po rundzie kolej na następną osobę.':scoringRule==='guesser'?'Za poprawne hasło +1 dla zgadującego. Po rundzie kolej na następną osobę.':'Za poprawne hasło +1 dla opisującego. Po rundzie kolej na następną osobę.';
 }
-$('firstDescriber').addEventListener('change',e=>{describerId=e.target.value;});
+$('firstDescriber').addEventListener('change',e=>{describerId=e.target.value;saveSession();});
 $('scoringPills').addEventListener('click',e=>{
  const button=e.target.closest('button[data-rule]');if(!button)return;
  scoringRule=button.dataset.rule;try{localStorage.setItem('powiedz-na-p-scoring-rule',scoringRule)}catch(e){}
@@ -476,17 +523,17 @@ function getPool(){
   if(difficulty==='easy') return WORDS.filter(item=>item.difficulty==='easy');
   return WORDS;
 }
-function updatePoolCount(){ $('countCaption').textContent = getPool().length + ' haseł'; }
+function updatePoolCount(){updateSessionUI();}
 function choose(group, attribute, value){
  for(const button of $(group).querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset[attribute]===value));
 }
 $('difficultyPills').addEventListener('click',event=>{
  const button=event.target.closest('button[data-difficulty]'); if(!button)return;
- difficulty=button.dataset.difficulty;choose('difficultyPills','difficulty',difficulty);updatePoolCount();
+ difficulty=button.dataset.difficulty;choose('difficultyPills','difficulty',difficulty);saveSession();updatePoolCount();
 });
 $('timePills').addEventListener('click',event=>{
  const button=event.target.closest('button[data-time]');if(!button)return;
- duration=Number(button.dataset.time);choose('timePills','time',String(duration));
+ duration=Number(button.dataset.time);choose('timePills','time',String(duration));saveSession();
 });
 function shuffle(items){
  const arr=items.slice();
@@ -505,18 +552,20 @@ function updateTimer(){
 }
 function start(){
  stopTimer();closeGuess(false);roundCorrect=0;roundPassed=0;hintVisible=false;
- if(previousDifficulty!==difficulty||!deck.length||index+1>=deck.length){deck=shuffle(getPool());index=-1;previousDifficulty=difficulty;}
- roundStartIndex=index;syncTurnView();$('scoreFeedback').textContent='';
+ deck=shuffle(unusedPool());index=-1;
+ roundStartIndex=index;syncTurnView();$('scoreFeedback').textContent='';saveSession();
  $('timerStat').classList.remove('warning');
  $('timerStat').firstChild.textContent=duration?'POZOSTAŁO ':'CZAS RUNDY ';
  $('timerText').textContent=duration?`${String(Math.floor(duration/60)).padStart(2,'0')}:${String(duration%60).padStart(2,'0')}`:'∞';
  showScreen('game');next();
- if(duration){deadline=Date.now()+duration*1000;ticker=setInterval(updateTimer,200);updateTimer();}
+ if(duration&&!$('game').hidden){deadline=Date.now()+duration*1000;ticker=setInterval(updateTimer,200);updateTimer();}
 }
 function next(){
  if($('game').hidden)return;
+ while(index+1<deck.length&&usedWords.has(wordKey(deck[index+1].word)))index++;
  if(index+1>=deck.length){finish('all');return;}
  index++;const item=deck[index];
+ usedWords.add(wordKey(item.word));saveSession();updateSessionUI();
  $('currentWord').textContent=item.word;
  const len=Array.from(item.word).length;
  $('currentWord').style.fontSize=len>23?'clamp(28px, 7.2vw, 72px)':len>17?'clamp(36px, 9vw, 88px)':len>12?'clamp(42px, 12vw, 112px)':'clamp(58px, 17vw, 148px)';
@@ -524,8 +573,9 @@ function next(){
  $('categoryTag').textContent=item.category==='Nieco trudniejsze'?'WYZWANIE':item.category;
  $('hintText').textContent=item.hint+'!';$('hintBox').hidden=true;hintVisible=false;
  $('hintButton').setAttribute('aria-label','Pokaż przykład opisu na P');
- $('progressText').textContent=`${index+1} / ${deck.length}`;
- $('progressBar').style.width=`${((index+1)/deck.length)*100}%`;
+ const total=getPool().length, shown=total-unusedPool().length;
+ $('progressText').textContent=shown+' / '+total;
+ $('progressBar').style.width=(total?shown/total*100:0)+'%';
  try { if(navigator.vibrate) navigator.vibrate(9); } catch(err){}
 }
 function stopTimer(){if(ticker!==null){clearInterval(ticker);ticker=null;}deadline=null;}
@@ -535,16 +585,18 @@ function finish(reason){
  $('endTitle').textContent=reason==='time'?'KONIEC CZASU!':reason==='turn'?'KONIEC RUNDY!':'WSZYSTKIE HASŁA!';
  if(autoRound){
   const desc=currentDescriber();const correct=roundCorrect;
-  rotateDescriber();const nextPlayer=currentDescriber();
+  if(index>=0)rotateDescriber();const nextPlayer=currentDescriber();saveSession();
   $('endDesc').textContent=(desc?desc.name+': ':'')+correct+' poprawnych, '+roundPassed+' pominiętych.'+(nextPlayer?' Następnie opisuje: '+nextPlayer.name+'.':'');
   $('endNumber').textContent=String(correct);$('endNumberLabel').textContent='odgadniętych haseł w tej rundzie';
  }else{
   $('endDesc').textContent=reason==='time'?'Runda zakończona. Czas na następną?':'Brawo! Cała pula za Wami.';
   $('endNumber').textContent=String(Math.max(0,index-roundStartIndex));$('endNumberLabel').textContent='haseł wyświetlonych podczas rundy';
  }
+ if(reason==='all')$('endDesc').textContent+=(usedWords.size>=WORDS.length?' Wszystkie hasła tej rozgrywki zostały wykorzystane. Rozpocznij nową rozgrywkę, aby je przywrócić.':' Na wybranym poziomie nie ma już nowych haseł. Zmień poziom lub rozpocznij nową rozgrywkę.');
+ updateSessionUI();
  showScreen('end');
 }
-function exitToHome(){stopTimer();closeGuess(false);refreshTurnSettings();showScreen('home');}
+function exitToHome(){stopTimer();closeGuess(false);refreshTurnSettings();saveSession();updateSessionUI();showScreen('home');}
 $('startButton').addEventListener('click',start);
 $('againButton').addEventListener('click',start);
 $('settingsButton').addEventListener('click',exitToHome);
@@ -598,6 +650,8 @@ $('shareButton').addEventListener('click',async()=>{
  await copyUrl();
 });
 $('totalCaption').textContent=WORDS.length+' autorskich haseł';
+restoreSession();refreshTurnSettings();
+choose('difficultyPills','difficulty',difficulty);choose('timePills','time',String(duration));
 updatePoolCount();
 if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
