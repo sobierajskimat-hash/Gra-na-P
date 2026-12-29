@@ -1,5 +1,5 @@
 // Offline assets for GitHub Pages. Online rooms need a network connection.
-const CACHE = 'powiedz-na-p-v4';
+const CACHE = 'powiedz-na-p-v5';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './icon.svg',
   './apple-touch-icon.png', './firebase-config.js', './online.js'
