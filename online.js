@@ -114,6 +114,7 @@
     });
   }
   createButton.addEventListener('click',async ()=>{
+    if(bridge.getPlayers().length>6){info('Pokój online obsługuje maksymalnie 6 graczy. Twoja lokalna lista pozostaje bez zmian.');return;}
     createButton.disabled=true;info('Tworzenie pokoju…');
     const players=normalise(bridge.getPlayers());
     try {
